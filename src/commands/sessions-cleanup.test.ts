@@ -5,6 +5,7 @@ import type { RuntimeEnv } from "../runtime.js";
 const mocks = vi.hoisted(() => ({
   loadConfig: vi.fn(),
   resolveSessionStoreTargets: vi.fn(),
+  resolveSessionStoreTargetsOrExit: vi.fn(),
   resolveMaintenanceConfig: vi.fn(),
   loadSessionStore: vi.fn(),
   resolveSessionFilePath: vi.fn(),
@@ -16,11 +17,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../config/config.js", () => ({
+  getRuntimeConfig: mocks.loadConfig,
   loadConfig: mocks.loadConfig,
 }));
 
 vi.mock("./session-store-targets.js", () => ({
   resolveSessionStoreTargets: mocks.resolveSessionStoreTargets,
+  resolveSessionStoreTargetsOrExit: mocks.resolveSessionStoreTargetsOrExit,
 }));
 
 vi.mock("../config/sessions.js", () => ({
@@ -55,11 +58,21 @@ describe("sessionsCleanupCommand", () => {
     mocks.resolveSessionStoreTargets.mockReturnValue([
       { agentId: "main", storePath: "/resolved/sessions.json" },
     ]);
+    mocks.resolveSessionStoreTargetsOrExit.mockImplementation(
+      (params: { cfg: unknown; opts: unknown; runtime: RuntimeEnv }) => {
+        try {
+          return mocks.resolveSessionStoreTargets(params.cfg, params.opts);
+        } catch (error) {
+          params.runtime.error(error instanceof Error ? error.message : String(error));
+          params.runtime.exit(1);
+          return null;
+        }
+      },
+    );
     mocks.resolveMaintenanceConfig.mockReturnValue({
       mode: "warn",
       pruneAfterMs: 7 * 24 * 60 * 60 * 1000,
       maxEntries: 500,
-      rotateBytes: 10_485_760,
       resetArchiveRetentionMs: 7 * 24 * 60 * 60 * 1000,
       maxDiskBytes: null,
       highWaterBytes: null,

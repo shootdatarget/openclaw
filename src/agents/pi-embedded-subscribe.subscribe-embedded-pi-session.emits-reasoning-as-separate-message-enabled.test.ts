@@ -2,12 +2,13 @@ import type { AssistantMessage } from "@mariozechner/pi-ai";
 import { describe, expect, it, vi } from "vitest";
 import {
   THINKING_TAG_CASES,
+  createReasoningFinalAnswerMessage,
   createStubSessionHarness,
 } from "./pi-embedded-subscribe.e2e-harness.js";
 import { subscribeEmbeddedPiSession } from "./pi-embedded-subscribe.js";
 
 describe("subscribeEmbeddedPiSession", () => {
-  function createReasoningBlockReplyHarness() {
+  function createReasoningBlockReplyHarness(params: { thinkingLevel?: "off" | "medium" } = {}) {
     const { session, emit } = createStubSessionHarness();
     const onBlockReply = vi.fn();
 
@@ -17,6 +18,7 @@ describe("subscribeEmbeddedPiSession", () => {
       onBlockReply,
       blockReplyBreak: "message_end",
       reasoningMode: "on",
+      thinkingLevel: params.thinkingLevel,
     });
 
     return { emit, onBlockReply };
@@ -31,18 +33,22 @@ describe("subscribeEmbeddedPiSession", () => {
   it("emits reasoning as a separate message when enabled", () => {
     const { emit, onBlockReply } = createReasoningBlockReplyHarness();
 
-    const assistantMessage = {
-      role: "assistant",
-      content: [
-        { type: "thinking", thinking: "Because it helps" },
-        { type: "text", text: "Final answer" },
-      ],
-    } as AssistantMessage;
+    const assistantMessage = createReasoningFinalAnswerMessage();
 
     emit({ type: "message_end", message: assistantMessage });
 
     expectReasoningAndAnswerCalls(onBlockReply);
   });
+
+  it("does not emit native reasoning when thinking is disabled", () => {
+    const { emit, onBlockReply } = createReasoningBlockReplyHarness({ thinkingLevel: "off" });
+
+    emit({ type: "message_end", message: createReasoningFinalAnswerMessage() });
+
+    expect(onBlockReply).toHaveBeenCalledTimes(1);
+    expect(onBlockReply.mock.calls[0][0].text).toBe("Final answer");
+  });
+
   it.each(THINKING_TAG_CASES)(
     "promotes <%s> tags to thinking blocks at write-time",
     ({ open, close }) => {
